@@ -7,18 +7,20 @@ const GROUP_ID_BY_TYPE = {
 };
 
 async function addToMailerLiteGroup({ apiKey, groupId, email, firstName }) {
-  const url = `https://connect.mailerlite.com/api/groups/${encodeURIComponent(groupId)}/subscribers`;
+  const headers = {
+    Authorization: `Bearer ${apiKey}`,
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  };
 
+  const url = 'https://connect.mailerlite.com/api/subscribers';
   const resp = await fetch(url, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
+    headers,
     body: JSON.stringify({
       email,
       fields: { name: firstName },
+      groups: [groupId],
     }),
   });
 
@@ -26,6 +28,7 @@ async function addToMailerLiteGroup({ apiKey, groupId, email, firstName }) {
     const text = await resp.text().catch(() => '');
     const err = new Error(`MailerLite error ${resp.status}`);
     err.details = text;
+    err.status = resp.status;
     throw err;
   }
 }
@@ -78,11 +81,15 @@ exports.handler = async (event) => {
       headers: CORS_HEADERS,
       body: JSON.stringify({ ok: true }),
     };
-  } catch {
+  } catch (e) {
+    const debug = process.env.NODE_ENV === 'production' ? undefined : {
+      status: e && e.status ? e.status : undefined,
+      details: e && e.details ? String(e.details).slice(0, 2000) : undefined,
+    };
     return {
       statusCode: 502,
       headers: CORS_HEADERS,
-      body: JSON.stringify({ ok: false, error: 'MailerLite request failed' }),
+      body: JSON.stringify({ ok: false, error: 'MailerLite request failed', debug }),
     };
   }
 };

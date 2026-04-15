@@ -187,6 +187,19 @@ body::before{content:'';position:fixed;inset:0;background-image:url("data:image/
 .capture-foot{margin-top:16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;}
 .capture-note{font-size:10.5px;font-weight:300;color:var(--muted);line-height:1.6;flex:1;min-width:220px;}
 @media(max-width:600px){.capture-grid{grid-template-columns:1fr;}.capture-card{padding:22px 18px;}.capture-foot{flex-direction:column;align-items:stretch;}.capture-note{min-width:unset;}}
+
+/* Toast */
+.toast-wrap{position:fixed;left:0;right:0;bottom:18px;display:flex;justify-content:center;pointer-events:none;z-index:9999;}
+.toast{pointer-events:auto;max-width:min(560px,calc(100vw - 32px));border:1px solid var(--gold-border);background:rgba(23,21,18,0.92);backdrop-filter:blur(10px);padding:12px 14px;display:flex;align-items:center;gap:12px;transform:translateY(18px);opacity:0;transition:opacity 0.2s ease, transform 0.2s ease;}
+.toast.show{opacity:1;transform:translateY(0);}
+.toast-dot{width:8px;height:8px;border-radius:999px;background:var(--gold);flex-shrink:0;}
+.toast.error .toast-dot{background:rgba(255,120,120,0.95);}
+.toast-title{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--gold);}
+.toast.error .toast-title{color:rgba(255,170,170,0.95);}
+.toast-msg{font-size:11.5px;font-weight:300;color:rgba(240,234,216,0.78);line-height:1.55;}
+.toast-actions{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.toast-btn{background:none;border:none;color:rgba(240,234,216,0.7);font-size:10px;font-weight:600;letter-spacing:2px;text-transform:uppercase;cursor:pointer;padding:6px 8px;}
+.toast-btn:hover{color:var(--cream);}
 </style>
 </head>
 <body>
@@ -312,6 +325,20 @@ body::before{content:'';position:fixed;inset:0;background-image:url("data:image/
   </div>
 </div>
 
+</div>
+
+<!-- TOAST -->
+<div class="toast-wrap" id="toast-wrap" aria-live="polite" aria-atomic="true" style="display:none;">
+  <div class="toast" id="toast">
+    <div class="toast-dot"></div>
+    <div class="toast-body">
+      <div class="toast-title" id="toast-title"></div>
+      <div class="toast-msg" id="toast-msg"></div>
+    </div>
+    <div class="toast-actions">
+      <button class="toast-btn" onclick="hideToast()">Dismiss</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -534,10 +561,21 @@ let pendingPrimary=null;
 let capturedFirstName='';
 let capturedEmail='';
 
-const MAILERLITE_ENDPOINTS=[
-  '/api/subscribe',                 // Vercel
-  '/.netlify/functions/subscribe'    // Netlify
-];
+const MAILERLITE_ENDPOINTS=(()=>{
+  // When running via VSCode Live Server (commonly :5500), serverless routes don't exist.
+  // In that case, fall back to the local dev server started by `npm run dev` (:3000).
+  const isLiveServer=location.hostname==='127.0.0.1' && String(location.port||'')==='5500';
+  if(isLiveServer){
+    return [
+      'http://127.0.0.1:3000/api/subscribe',
+      'http://127.0.0.1:3000/.netlify/functions/subscribe'
+    ];
+  }
+  return [
+    '/api/subscribe',                  // Vercel (or our local dev server)
+    '/.netlify/functions/subscribe'    // Netlify
+  ];
+})();
 
 function startQuiz(){document.getElementById('intro').classList.remove('active');document.getElementById('quiz').classList.add('active');renderQuestion();}
 
@@ -626,10 +664,34 @@ function isValidEmail(email){
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email||'').trim());
 }
 
+let toastTimer=null;
+function showToast({title,message,variant='success',durationMs=4200}){
+  const wrap=document.getElementById('toast-wrap');
+  const toast=document.getElementById('toast');
+  document.getElementById('toast-title').textContent=title||'';
+  document.getElementById('toast-msg').textContent=message||'';
+  toast.classList.toggle('error',variant==='error');
+  wrap.style.display='flex';
+  // force reflow to ensure transition plays
+  void toast.offsetHeight;
+  toast.classList.add('show');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>hideToast(),durationMs);
+}
+function hideToast(){
+  const wrap=document.getElementById('toast-wrap');
+  const toast=document.getElementById('toast');
+  toast.classList.remove('show');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=null;
+  setTimeout(()=>{wrap.style.display='none';},220);
+}
+
 function submitEmailCapture(){
   const fn=(document.getElementById('capture-first-name').value||'').trim();
   const em=(document.getElementById('capture-email').value||'').trim();
   const note=document.getElementById('capture-note');
+  const btn=document.getElementById('capture-submit');
 
   if(!fn){
     note.textContent='Please enter your first name.';
@@ -641,7 +703,11 @@ function submitEmailCapture(){
   }
   capturedFirstName=fn;
   capturedEmail=em;
-  note.textContent='Submitting...';
+  note.textContent='Saving your details...';
+  const prevBtnText=btn.textContent;
+  btn.textContent='Saving...';
+  btn.disabled=true;
+  btn.style.pointerEvents='none';
 
   // Show results immediately (MailerLite can fail without blocking results).
   document.getElementById('email-capture').classList.remove('active');
@@ -652,8 +718,25 @@ function submitEmailCapture(){
     firstName: capturedFirstName,
     email: capturedEmail,
     resultType: pendingPrimary||'R'
+  }).then((ok)=>{
+    if(ok){
+      showToast({
+        title:'Saved',
+        message:'Your details were saved successfully.'
+      });
+    }else{
+      showToast({
+        title:'Could not save',
+        message:'Your results are still ready, but saving your email failed. Please try again later.',
+        variant:'error',
+        durationMs:6000
+      });
+    }
   }).finally(()=>{
     note.textContent='We’ll only use this to send your profile and relevant updates. You can unsubscribe anytime.';
+    btn.textContent=prevBtnText;
+    btn.disabled=false;
+    btn.style.pointerEvents='';
   });
 }
 

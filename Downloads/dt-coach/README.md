@@ -4,7 +4,29 @@ This folder contains two static HTML pages plus an email capture step on the ass
 
 ### Local testing (recommended)
 
-The email capture submits to serverless endpoints, so opening the HTML file directly (`file://...`) will not work for the subscribe call.
+The email capture submits to serverless endpoints, so opening the HTML file directly (`file://...`) or using a simple static server (like VSCode Live Server on `:5500`) will not work for the subscribe call.
+
+#### Simple local dev server (works with MailerLite)
+
+1. Install dependencies:
+
+```bash
+npm install
+```
+
+2. Set your env var (example):
+
+```bash
+export MAILERLITE_API_KEY="YOUR_KEY_HERE"
+```
+
+3. Run:
+
+```bash
+npm run dev
+```
+
+Open `http://127.0.0.1:3000/` (and `/profile/` works too).
 
 #### Netlify (recommended for local dev)
 

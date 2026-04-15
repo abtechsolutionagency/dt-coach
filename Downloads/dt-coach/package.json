@@ -1,0 +1,14 @@
+{
+  "name": "dt-coach",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Static HTML pages with MailerLite serverless subscribe endpoint.",
+  "scripts": {
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^4.21.2"
+  }
+}
+
